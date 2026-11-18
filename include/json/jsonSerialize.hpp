@@ -4,9 +4,14 @@
 #include <meta>
 
 #include <charconv>
+#include <cmath>
+#include <concepts>
+#include <cstring>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
+#include "cpputils/error.hpp"
 #include "cpputils/string.hpp"
 #include "json/json.hpp"
 
@@ -16,7 +21,8 @@ namespace impl {
 
 using utils::string::writeEscapedString;
 using namespace json::impl;
-void writeSeparator(
+
+inline void writeSeparator(
     std::string& out,
     bool& sentinel) {
     if (!sentinel)
@@ -32,10 +38,13 @@ void writeArithmetic(
     if constexpr (std::is_same_v<T, bool>) {
         out += value ? "true" : "false";
     } else if constexpr (std::is_same_v<T, char>) {
-        out.push_back('"');
-        out.push_back(value);
-        out.push_back('"');
+        writeEscapedString(out, std::string_view{&value, 1});
     } else if constexpr (std::is_arithmetic_v<T>) {
+        if constexpr (std::floating_point<T>) {
+            cpputils::ensure(
+                std::isfinite(value),
+                "Non finite floats are not supported");  // TODO(Adopt non finite convention)
+        }
         char buf[64];
         auto [ptr, ec] = std::to_chars(buf, buf + sizeof buf, value);
         out.append(buf, ptr);
@@ -85,7 +94,7 @@ void writeObject(
 }
 
 // Containers
-template <Range T>
+template <RangeLike T>
 void writeRange(
     std::string& out,
     const T& value) {
@@ -135,7 +144,6 @@ void writeRange(
     }
     out.push_back(']');
 }
-
 // TODO(Include flatMaps)
 
 // Nullable
@@ -155,7 +163,7 @@ void writeCString(
     std::string& out,
     const T& value) {
     if (value)
-        writeEscapedString(out, value);
+        writeEscapedString(out, std::string_view{value, std::strlen(value)});
     else
         out += "null";
 }
@@ -186,15 +194,14 @@ void writeVariant(
     if (index == std::variant_npos) {
         out += "null,\"value\":null}";
         return;
-    } else {
-        out += std::to_string(index);
-        out += ",\"value\":";
-        std::visit([&](const auto& v) { writeValue(out, v); }, value);
-        out += '}';
     }
+    out += std::to_string(index);
+    out += ",\"value\":";
+    std::visit([&](const auto& v) { writeValue(out, v); }, value);
+    out += '}';
 }
 
-// Dispatcher
+// Dispatcher: mirrors json::reader::impl::reflectionReadFromNode, see "Type classification" in json.hpp.
 template <class T>
 void writeValue(
     std::string& out,
@@ -205,7 +212,7 @@ void writeValue(
         writeArithmetic(out, value);
     } else if constexpr (std::is_enum_v<T>) {
         writeEnum(out, value);
-    } else if constexpr (StringLike<T>) {
+    } else if constexpr (StringLikeWritable<T>) {
         writeEscapedString(out, value);
     } else if constexpr (CStringLike<T>) {
         writeCString(out, value);
@@ -214,7 +221,7 @@ void writeValue(
     } else if constexpr (std::is_scalar_v<T>) {
         static_assert(false, "pointer not handled for now");
         // TODO(handle non smart pointer)
-    } else if constexpr (std::ranges::range<T>) {
+    } else if constexpr (RangeLike<T>) {
         writeRange(out, value);
     } else if constexpr (VariantLike<T>) {
         writeVariant(out, value);
@@ -223,7 +230,7 @@ void writeValue(
     } else if constexpr (std::is_class_v<T>) {
         writeObject(out, value);
     } else {
-        static_assert(false, "unsupported value type");
+        static_assert(false, "toJson: unsupported value type");
     }
 }
 }  // namespace impl
