@@ -41,7 +41,9 @@ inline std::string escapeChar(char c) {
     }
 }
 }  // namespace impl
-inline void writeEscapedString(std::string& out, std::string_view s) {
+inline void writeEscapedString(
+    std::string& out,
+    std::string_view s) {
     out += '"';
     for (char c : s) {
         out += impl::escapeChar(c);
