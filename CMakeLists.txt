@@ -64,6 +64,7 @@ target_include_directories(json INTERFACE
 target_compile_features(json INTERFACE cxx_std_26)
 target_compile_options(json INTERFACE
   $<$<CXX_COMPILER_ID:GNU>:-freflection>)
+target_link_libraries(json INTERFACE cpp::utils)       # cpputils/error.hpp (ensure/fail)
 add_library(cpp::json ALIAS json)
 
 
