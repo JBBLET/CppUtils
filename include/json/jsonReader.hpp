@@ -294,9 +294,11 @@ T readObject(const Json& node) {
     return out;
 }
 
+inline Json readJson(const Json& node) { return node; }
+
 template <class T>
 concept HasCustomReader = requires(const Json& json) {
-    { readFromDom(json, std::type_identity<T>{}) } -> std::convertible_to<T>;
+    { fromSerialization(json, std::type_identity<T>{}) } -> std::same_as<T>;
 };
 
 // Dispatcher: mirrors json::serializer::impl::writeValue, see "Type classification" in json.hpp.
@@ -309,6 +311,8 @@ T reflectionReadFromNode(const Json& node) {
      *  - RangeLike before TupleLike: std::array is both, and the writer treats it as a range. */
     if constexpr (std::is_same_v<T, std::string_view>) {
         static_assert(false, "fromJson: std::string_view would dangle into the Json DOM, read a std::string");
+    } else if constexpr (std::is_same_v<T, Json>) {
+        return readJson(node);
     } else if constexpr (CStringLike<T>) {
         static_assert(false, "fromJson: char* has no owner for its buffer, read a std::string");
     } else if constexpr (std::is_pointer_v<T>) {
@@ -342,7 +346,7 @@ T reflectionReadFromNode(const Json& node) {
 template <class T>
 T readValue(const Json& node) {
     if constexpr (HasCustomReader<T>) {
-        return readFromDom(node, std::type_identity<T>{});
+        return fromSerialization(node, std::type_identity<T>{});
     } else {
         return reflectionReadFromNode<T>(node);
     }

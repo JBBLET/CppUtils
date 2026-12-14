@@ -6,10 +6,12 @@
 #include <charconv>
 #include <cmath>
 #include <concepts>
+#include <cstddef>
 #include <cstring>
 #include <string>
 #include <string_view>
 #include <type_traits>
+#include <variant>
 
 #include "cpputils/error.hpp"
 #include "cpputils/string.hpp"
@@ -201,6 +203,26 @@ void writeVariant(
     out += '}';
 }
 
+inline void writeJson(
+    std::string& out,
+    const Json& node) {
+    std::visit(
+        [&](const auto& v) {
+            using V = std::remove_cvref_t<decltype(v)>;
+            if constexpr (std::is_same_v<V, std::nullptr_t>) {
+                out += "null";
+            } else {
+                writeValue(out, v);
+            }
+        },
+        node.value);
+}
+
+template <class T>
+concept HasCustomWriter = requires(const T& object) {
+    { toSerialization(object) } -> NotSameAs<T>;
+};
+
 // Dispatcher: mirrors json::reader::impl::reflectionReadFromNode, see "Type classification" in json.hpp.
 template <class T>
 void writeValue(
@@ -208,7 +230,11 @@ void writeValue(
     const T& value) {
     /*The order in the if chain is significant because they are checks are not mutually exclusive
     For example char* is both CStringLike and Nullable it will be assigned in the first*/
-    if constexpr (std::is_arithmetic_v<T>) {
+    if constexpr (HasCustomWriter<T>) {
+        writeValue(out, toSerialization(value));
+    } else if constexpr (std::is_same_v<T, Json>) {
+        writeJson(out, value);
+    } else if constexpr (std::is_arithmetic_v<T>) {
         writeArithmetic(out, value);
     } else if constexpr (std::is_enum_v<T>) {
         writeEnum(out, value);

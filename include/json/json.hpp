@@ -22,6 +22,7 @@ using Object = std::map<std::string, Json, std::less<>>;
 
 struct Json {
     std::variant<std::nullptr_t, bool, double, std::string, Array, Object> value;
+    bool operator==(const Json&) const = default;  // deep comparison, through the variant, vector and map
 };
 }  // namespace json
 
@@ -114,4 +115,7 @@ concept VariantLike = requires { std::variant_size<T>::value; };
 // Tuple,Pair
 template <class T>
 concept TupleLike = requires { std::tuple_size<T>::value; };
+
+template <class R, class T>
+concept NotSameAs = !std::same_as<std::remove_cvref_t<R>, T>;
 }  // namespace json::impl
